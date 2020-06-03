@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+
+import os, sys
+import tempfile
+import json, pyjq
+
+import argparse
+import pem
+import ssl
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('pemfile', nargs='?', type=argparse.FileType('rb'), default=sys.stdin.buffer)
+    parser.add_argument('--cn', help='show CN (subject.commonNames)', action='store_true')
+    parser.add_argument('--exp', help='show expiration (notAfter)', action='store_true')
+    args = parser.parse_args()
+    jq = []
+
+    try:
+        pems = pem.parse(args.pemfile.read())
+    except Exception as e:
+        print(f"Error decoding pem: {e}\n")
+        sys.exit(1)
+
+    if args.cn:
+        jq.append('"subject": {"commonName": .subject.commonName}')
+
+    if args.exp:
+        jq.append('"notAfter": .notAfter')
+
+    jq = f"{{ {','.join(jq)} }}" if len(jq)>0 else None
+
+    print(output(pems, jq))
+
+def decode(pem):
+    f = tempfile.NamedTemporaryFile(mode='w', delete=False)
+    f.write(pem.as_text())
+    f.close()
+
+    try:
+        cert = ssl._ssl._test_decode_cert(f.name)
+        os.unlink(f.name)
+    except Exception as e:
+        os.unlink(f.name)
+        print(f"Error decoding certificate: {e}\n")
+        return
+
+    # remap array mess in subject and issuer into dicts
+    for item in ['subject', 'issuer']:
+        if item in cert:
+            item_dict = {}
+            for s in cert[item]:
+                for i in s:
+                    if i[0] not in item_dict:
+                        item_dict[i[0]] = []
+                    item_dict[i[0]].append(i[1])
+            # collapse single item arrays into scalars
+            for k,v in item_dict.items():
+                if len(v) == 1:
+                    item_dict[k] = v[0]
+            cert[item] = item_dict
+
+    # remap array mess in subjectAltName into a dict
+    if 'subjectAltName' in cert:
+        item = 'subjectAltName'
+        san_dict = {}
+        for i in cert[item]:
+            if i[0] not in san_dict:
+                san_dict[i[0]] = []
+            san_dict[i[0]].append(i[1])
+        cert[item] = san_dict
+
+    return cert
+
+def output(pems, jq=None):
+    res = []
+    for p in pems:
+        cert = decode(p)
+        if jq:
+            cert = pyjq.first(jq, cert)
+        if cert:
+            res.append(cert)
+
+    return json.dumps(res, indent=2)
+
+if __name__ == "__main__":
+    main()
+
+# vim: sw=4:expandtab
