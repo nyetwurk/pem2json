@@ -1,0 +1,12 @@
+#!/bin/bash
+
+if [ "$#" -lt 1 ]; then
+    echo "usage: $0 host [servername]" 2>&1
+    exit 1
+fi
+
+if [ "$#" -gt 1 ]; then
+    servername="-servername $2"
+fi
+
+echo | openssl s_client -showcerts -connect $1:443 $servername > server.pem

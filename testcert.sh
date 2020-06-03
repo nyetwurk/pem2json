@@ -1,0 +1,27 @@
+#!/bin/bash
+
+if [ "$#" -lt 1 ]; then
+    echo "usage: $0 host [servername]" 2>&1
+    exit 1
+fi
+
+if [ "$#" -gt 1 ]; then
+    servername="-servername $2"
+fi
+
+pemfile=$(mktemp); trap "{ rm -f $pemfile; }" EXIT
+
+res=$((echo | openssl s_client -showcerts -connect $1:443 $servername > $pemfile) 2>&1)
+if [ $? -ne 0 ]; then
+  echo "$res" 2>&1
+  exit 1
+fi
+
+res=$(openssl verify -CAfile $pemfile $pemfile 2>&1)
+if [ $? -ne 0 ]; then
+  echo "$res" 2>&1
+  exit 1
+fi
+
+echo "$1 OK!"
+exit 0
