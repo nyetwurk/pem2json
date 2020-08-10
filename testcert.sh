@@ -11,9 +11,9 @@ fi
 
 pemfile=$(mktemp); trap "{ rm -f $pemfile; }" EXIT
 
-res=$((echo | openssl s_client -showcerts -connect $1:443 $servername > $pemfile) 2>&1)
+res=$((echo | timeout 5 openssl s_client -showcerts -connect $1:443 $servername > $pemfile) 2>&1)
 if [ $? -ne 0 ]; then
-  echo "$res" 2>&1
+  echo "FAIL: $res" 2>&1
   exit 1
 fi
 
