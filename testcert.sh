@@ -17,6 +17,13 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
+cn=$(./pem2json.py $pemfile | jq -r '.[0].subject.commonName')
+san=$(./pem2json.py $pemfile | jq -r '.[0].subjectAltName.DNS | join(" ")')
+if [[ ! "$cn $san" =~ "$1" ]]; then
+  echo "$1 is not '$cn' and not in SANs '$san'" 2>&1
+  exit 1
+fi
+
 res=$(openssl verify -CAfile $pemfile $pemfile 2>&1)
 if [ $? -ne 0 ]; then
   echo "$res" 2>&1
