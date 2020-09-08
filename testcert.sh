@@ -19,6 +19,7 @@ fi
 
 cn=$(./pem2json.py $pemfile | jq -r '.[0].subject.commonName')
 san=$(./pem2json.py $pemfile | jq -r '.[0].subjectAltName.DNS | join(" ")')
+na=$(./pem2json.py $pemfile | jq -r '.[0].notAfter')
 if [[ ! "$cn $san" =~ "$1" ]]; then
   echo "$1 is not '$cn' and not in SANs '$san'" 2>&1
   exit 1
@@ -30,5 +31,5 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
-echo "$1 OK!"
+echo "$1 OK! ($na)"
 exit 0
