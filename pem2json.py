@@ -2,7 +2,8 @@
 
 import os, sys
 import tempfile
-import json, pyjq
+import json
+import jq
 
 import argparse
 import pem
@@ -14,7 +15,7 @@ def main():
     parser.add_argument('--cn', help='show CN (subject.commonNames)', action='store_true')
     parser.add_argument('--exp', help='show expiration (notAfter)', action='store_true')
     args = parser.parse_args()
-    jq = []
+    script = []
 
     try:
         pems = pem.parse(args.pemfile.read())
@@ -23,14 +24,14 @@ def main():
         sys.exit(1)
 
     if args.cn:
-        jq.append('"subject": {"commonName": .subject.commonName}')
+        script.append('"subject": {"commonName": .subject.commonName}')
 
     if args.exp:
-        jq.append('"notAfter": .notAfter')
+        script.append('"notAfter": .notAfter')
 
-    jq = f"{{ {','.join(jq)} }}" if len(jq)>0 else None
+    script = f"{{ {','.join(script)} }}" if len(script)>0 else None
 
-    print(output(pems, jq))
+    print(output(pems, script))
 
 def decode(pem):
     f = tempfile.NamedTemporaryFile(mode='w', delete=False)
@@ -72,12 +73,12 @@ def decode(pem):
 
     return cert
 
-def output(pems, jq=None):
+def output(pems, script=None):
     res = []
     for p in pems:
         cert = decode(p)
-        if jq:
-            cert = pyjq.first(jq, cert)
+        if script:
+            cert = jq.first(script, cert)
         if cert:
             res.append(cert)
 
