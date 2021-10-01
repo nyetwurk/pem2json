@@ -9,7 +9,9 @@ if [ "$#" -gt 1 ]; then
     servername="-servername $2"
 fi
 
-pemfile=$(mktemp); trap "{ rm -f $pemfile; }" EXIT
+cafile=$(mktemp)
+pemfile=$(mktemp)
+trap "{ rm -f $cafile $pemfile; }" EXIT
 
 echo openssl s_client -showcerts -connect $1:443 $servername
 res=$((echo | timeout 5 openssl s_client -showcerts -connect $1:443 $servername > $pemfile) 2>&1)
@@ -26,7 +28,16 @@ if [[ ! "$cn $san" =~ "$1" ]]; then
   echo "$1 is not '$cn' and not in SANs '$san'" 2>&1
 fi
 
-res=$(openssl verify -CAfile $pemfile $pemfile 2>&1)
+# [SRE-1033]
+root_issuer_cn=$(${dir}/pem2json.py $pemfile | jq -r '.[-1].issuer.commonName')
+if [[ $root_issuer_cn = "DST Root CA X3" ]]; then
+  # hack to strip bad expired cert from LE chain
+  ${dir}/pem2json.py --strip-last-cert $pemfile > $cafile
+else
+  cp $pemfile $cafile
+fi
+
+res=$(openssl verify -CAfile $cafile $pemfile 2>&1)
 if [ $? -ne 0 ]; then
   echo "$res" 2>&1
   exit 1

@@ -12,8 +12,11 @@ import ssl
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('pemfile', nargs='?', type=argparse.FileType('rb'), default=sys.stdin.buffer)
-    parser.add_argument('--cn', help='show CN (subject.commonNames)', action='store_true')
-    parser.add_argument('--exp', help='show expiration (notAfter)', action='store_true')
+    group_strip = parser.add_mutually_exclusive_group()
+    group_strip.add_argument('--strip-last-cert', help='strip last cert', action='store_true')
+    group_json = parser.add_mutually_exclusive_group()
+    group_json.add_argument('--cn', help='show CN (subject.commonNames)', action='store_true')
+    group_json.add_argument('--exp', help='show expiration (notAfter)', action='store_true')
     args = parser.parse_args()
     script = []
 
@@ -22,6 +25,15 @@ def main():
     except Exception as e:
         print(f"Error decoding pem: {e}\n")
         sys.exit(1)
+
+    if args.strip_last_cert:
+        if len(pems)>1:
+            for p in pems[:-1]:
+                print(p)
+        else:
+            for p in pems:
+                print(p)
+        sys.exit(0)
 
     if args.cn:
         script.append('"subject": {"commonName": .subject.commonName}')
