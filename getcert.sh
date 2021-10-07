@@ -9,4 +9,8 @@ if [ "$#" -gt 1 ]; then
     servername="-servername $2"
 fi
 
+if [[ -x /usr/local/opt/openssl/bin/openssl ]]; then
+  PATH=/usr/local/opt/openssl/bin:$PATH
+fi
+
 echo | openssl s_client -showcerts -connect $1:443 $servername > server.pem

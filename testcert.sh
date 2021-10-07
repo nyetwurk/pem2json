@@ -9,6 +9,10 @@ if [ "$#" -gt 1 ]; then
     servername="-servername $2"
 fi
 
+if [[ -x /usr/local/opt/openssl/bin/openssl ]]; then
+  PATH=/usr/local/opt/openssl/bin:$PATH
+fi
+
 cafile=$(mktemp)
 pemfile=$(mktemp)
 trap "{ rm -f $cafile $pemfile; }" EXIT
@@ -37,7 +41,7 @@ else
   cp $pemfile $cafile
 fi
 
-res=$(openssl verify -CAfile $cafile $pemfile 2>&1)
+res=$(openssl verify -untrusted $cafile $pemfile 2>&1)
 if [ $? -ne 0 ]; then
   echo "$res" 2>&1
   exit 1
