@@ -9,9 +9,9 @@ if [ "$#" -gt 1 ]; then
     servername="-servername $2"
 fi
 
-if [[ -x /usr/local/opt/openssl/bin/openssl ]]; then
-  PATH=/usr/local/opt/openssl/bin:$PATH
-fi
+#if [[ -x /usr/local/opt/openssl/bin/openssl ]]; then
+#  PATH=/usr/local/opt/openssl/bin:$PATH
+#fi
 
 cafile=$(mktemp)
 pemfile=$(mktemp)
