@@ -6,7 +6,9 @@ if [ "$#" -lt 1 ]; then
 fi
 
 if [ "$#" -gt 1 ]; then
-    servername="-servername $2"
+    servername=$2
+else
+    servername=$1
 fi
 
 #if [[ -x /usr/local/opt/openssl/bin/openssl ]]; then
@@ -17,8 +19,8 @@ cafile=$(mktemp)
 pemfile=$(mktemp)
 trap "{ rm -f $cafile $pemfile; }" EXIT
 
-echo openssl s_client -showcerts -connect $1:443 $servername
-res=$((echo | timeout 5 openssl s_client -showcerts -connect $1:443 $servername > $pemfile) 2>&1)
+echo openssl s_client -showcerts -connect $1:443 -servername $servername
+res=$((echo | timeout 5 openssl s_client -showcerts -connect $1:443 -servername $servername > $pemfile) 2>&1)
 if [ $? -ne 0 ]; then
   echo "FAIL: $res" 2>&1
   exit 1
