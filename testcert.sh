@@ -11,8 +11,9 @@ else
     servername=$1
 fi
 
-#if [[ -x /usr/local/opt/openssl/bin/openssl ]]; then
-#  PATH=/usr/local/opt/openssl/bin:$PATH
+# Use MacOS LibreSSL for now, ignore homebrew ssl
+#if [[ -x /opt/homebrew/opt/openssl/bin/openssl ]]; then
+#  PATH=/opt/homebrew/opt/openssl/bin:$PATH
 #fi
 
 cafile=$(mktemp)

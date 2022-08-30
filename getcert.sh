@@ -12,8 +12,8 @@ else
 fi
 
 # MacOS LibreSSL always reports X3 expiration; lets not use it if we can avoid it
-if [[ -x /usr/local/opt/openssl/bin/openssl ]]; then
-  PATH=/usr/local/opt/openssl/bin:$PATH
+if [[ -x /opt/homebrew/opt/openssl/bin/openssl ]]; then
+  PATH=/opt/homebrew/opt/openssl/bin:$PATH
 fi
 
 echo | openssl s_client -showcerts -connect $1:443 -servername $servername > server.pem
