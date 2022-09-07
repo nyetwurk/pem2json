@@ -20,8 +20,9 @@ cafile=$(mktemp)
 pemfile=$(mktemp)
 trap "{ rm -f $cafile $pemfile; }" EXIT
 
-echo openssl s_client -showcerts -connect $1:443 -servername $servername
-res=$((echo | timeout 5 openssl s_client -showcerts -connect $1:443 -servername $servername > $pemfile) 2>&1)
+port=443
+echo openssl s_client -showcerts -connect $1:$port -servername $servername
+res=$((echo | timeout 5 openssl s_client -showcerts -connect $1:$port -servername $servername > $pemfile) 2>&1)
 if [ $? -ne 0 ]; then
   echo "FAIL: $res" 2>&1
   exit 1
@@ -31,8 +32,8 @@ dir=$(dirname $0)
 cn=$(${dir}/pem2json.py $pemfile | jq -r '.[0].subject.commonName')
 san=$(${dir}/pem2json.py $pemfile | jq -r '.[0].subjectAltName.DNS | join(" ")')
 na=$(${dir}/pem2json.py $pemfile | jq -r '.[0].notAfter')
-if [[ ! "$cn $san" =~ "$1" ]]; then
-  echo "$1 is not '$cn' and not in SANs '$san'" 2>&1
+if [[ ! "$cn $san" =~ "$servername" ]]; then
+  echo "$servername is not '$cn' and not in SANs '$san'" 2>&1
 fi
 
 # [SRE-1033]
@@ -56,5 +57,5 @@ if echo $res | grep "expired"; then
   exit 1
 fi
 
-echo "$1 OK! ($na)"
+echo "$1 ($servername) OK! ($na)"
 exit 0
