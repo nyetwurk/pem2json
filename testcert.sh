@@ -29,15 +29,29 @@ if [ $? -ne 0 ]; then
 fi
 
 dir=$(dirname $0)
-cn=$(${dir}/pem2json.py $pemfile | jq -r '.[0].subject.commonName')
-san=$(${dir}/pem2json.py $pemfile | jq -r '.[0].subjectAltName.DNS | join(" ")')
-na=$(${dir}/pem2json.py $pemfile | jq -r '.[0].notAfter')
+# Call pem2json once and store output
+json_output=$(${dir}/pem2json.py $pemfile)
+# Check if pem2json.py succeeded (e.g., output is valid JSON)
+if ! echo "$json_output" | jq -e . > /dev/null 2>&1; then
+    echo "FAIL: pem2json.py produced invalid output or failed." 2>&1
+    # Optionally print the output for debugging: echo "$json_output" >&2
+    exit 1
+fi
+
+
+# Extract fields using jq from the stored JSON
+cn=$(echo "$json_output" | jq -r '.[0].subject.commonName // "N/A"')
+san=$(echo "$json_output" | jq -r '.[0].subjectAltName.DNS | join(" ") // ""')
+na=$(echo "$json_output" | jq -r '.[0].notAfter // "N/A"')
+expires_in=$(echo "$json_output" | jq -r '.[0].expiresIn // "N/A"') # Extract expiresIn
+
+
 if [[ ! "$cn $san" =~ "$servername" ]]; then
   echo "$servername is not '$cn' and not in SANs '$san'" 2>&1
 fi
 
-# [SRE-1033]
-root_issuer_cn=$(${dir}/pem2json.py $pemfile | jq -r '.[-1].issuer.commonName')
+# [SRE-1033] Use jq to get root issuer CN from the stored JSON
+root_issuer_cn=$(echo "$json_output" | jq -r '.[-1].issuer.commonName // "N/A"')
 if [[ $root_issuer_cn = "DST Root CA X3" ]]; then
   # hack to strip bad expired cert from LE chain
   ${dir}/pem2json.py --strip-last-cert $pemfile > $cafile
@@ -57,5 +71,6 @@ if echo $res | grep "expired"; then
   exit 1
 fi
 
-echo "$1 ($servername) OK! ($na)"
+# Include expiresIn in the success message
+echo "$1 ($servername) OK! Expires: $na in $expires_in"
 exit 0

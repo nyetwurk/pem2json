@@ -4,6 +4,7 @@ import os, sys
 import tempfile
 import json
 import jq
+from datetime import datetime, timezone, timedelta
 
 import argparse
 import pem
@@ -23,7 +24,7 @@ def main():
     try:
         pems = pem.parse(args.pemfile.read())
     except Exception as e:
-        print(f"Error decoding pem: {e}\n")
+        print(f"Error decoding pem: {e}\n", file=sys.stderr)
         sys.exit(1)
 
     if args.strip_last_cert:
@@ -45,18 +46,25 @@ def main():
 
     print(output(pems, script))
 
-def decode(pem):
+def decode(pem_obj):
     f = tempfile.NamedTemporaryFile(mode='w', delete=False)
-    f.write(pem.as_text())
+    f_name = f.name
+    f.write(pem_obj.as_text())
     f.close()
 
+    cert = None
     try:
-        cert = ssl._ssl._test_decode_cert(f.name)
-        os.unlink(f.name)
+        cert = ssl._ssl._test_decode_cert(f_name)
     except Exception as e:
-        os.unlink(f.name)
-        print(f"Error decoding certificate: {e}\n")
-        return
+        print(f"Error decoding certificate: {e}\n", file=sys.stderr)
+    finally:
+        try:
+            os.unlink(f_name)
+        except OSError as e:
+            print(f"Error removing temporary file {f_name}: {e}", file=sys.stderr)
+
+    if cert is None:
+        return None
 
     # remap array mess in subject and issuer into dicts
     for item in ['subject', 'issuer']:
@@ -83,16 +91,52 @@ def decode(pem):
             san_dict[i[0]].append(i[1])
         cert[item] = san_dict
 
+    # Add human-readable time until expiration
+    if 'notAfter' in cert:
+        not_after_str = cert['notAfter']
+        try:
+            # Assuming format like 'Sep 18 12:00:00 2024 GMT'
+            # Parse and make timezone-aware (UTC)
+            not_after_dt = datetime.strptime(not_after_str, '%b %d %H:%M:%S %Y GMT').replace(tzinfo=timezone.utc)
+            now = datetime.now(timezone.utc)
+            delta = not_after_dt - now
+
+            if delta.total_seconds() < 0:
+                # Calculate absolute difference for past expiration
+                past_delta = -delta
+                days = past_delta.days
+                hours = past_delta.seconds // 3600
+                minutes = (past_delta.seconds % 3600) // 60
+                cert['expiresIn'] = f"Expired {days}d {hours}h {minutes}m ago"
+            else:
+                days = delta.days
+                hours = delta.seconds // 3600
+                minutes = (delta.seconds % 3600) // 60
+                cert['expiresIn'] = f"{days}d {hours}h {minutes}m"
+        except ValueError:
+            cert['expiresIn'] = "Invalid date format"
+        except Exception as e:
+             cert['expiresIn'] = f"Error calculating expiry: {e}"
+
     return cert
 
 def output(pems, script=None):
     res = []
     for p in pems:
         cert = decode(p)
-        if script:
-            cert = jq.first(script, cert)
         if cert:
-            res.append(cert)
+            if script:
+                try:
+                    filtered_cert = jq.first(script, value=cert)
+                    if filtered_cert is not None:
+                         res.append(filtered_cert)
+                except Exception as e:
+                    print(f"jq filter error: {e}", file=sys.stderr)
+                    res.append({"error": "jq filter failed", "details": str(e)})
+            else:
+                res.append(cert)
+    if not res:
+        return json.dumps([], indent=2)
 
     return json.dumps(res, indent=2)
 
